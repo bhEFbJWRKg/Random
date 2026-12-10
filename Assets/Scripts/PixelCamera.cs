@@ -56,6 +56,7 @@ public class PixelCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         if (cam == null) return;
         if (wheelZoom && Mouse.current != null)
         {

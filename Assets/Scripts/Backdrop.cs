@@ -56,6 +56,7 @@ public class Backdrop : MonoBehaviour
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         if (world == null || world.Settings == null) return;
         if (cam == null) cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
         if (cam == null || !cam.orthographic) return;

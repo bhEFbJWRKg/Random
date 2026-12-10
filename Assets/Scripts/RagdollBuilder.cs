@@ -782,6 +782,7 @@ public class RagdollBuilder : MonoBehaviour
 
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         LimitGiveStep();
         if (Driven) return;                                // (and never flip joint limits under a body that's moving itself)
         if (!directionChecked) CheckHingeDirection();
@@ -893,6 +894,7 @@ public class RagdollBuilder : MonoBehaviour
     // Drag any body part with the mouse in the Game view
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         Mouse mouse = Mouse.current;
         if (mouse != null && cam != null)
         {

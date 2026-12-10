@@ -36,6 +36,7 @@ public class CorpseFlies : MonoBehaviour
 
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         if (target == null) return;
         int want = Mathf.RoundToInt(maxFlies * amount);
         while (flies.Count < want) flies.Add(MakeFly());

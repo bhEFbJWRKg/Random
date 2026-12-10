@@ -305,6 +305,7 @@ public class BloodSystem : MonoBehaviour
     // ================= Drops =================
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         MatchWorldPixels();
         if (!testKey || cam == null) return;
         Keyboard kb = Keyboard.current;
@@ -318,6 +319,7 @@ public class BloodSystem : MonoBehaviour
 
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         float dt = Time.fixedDeltaTime, g = Gravity;
         for (int i = 0; i < drops.Length; i++)
         {
@@ -536,6 +538,7 @@ public class BloodSystem : MonoBehaviour
     // ================= The liquid =================
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         for (int i = 0; i < drops.Length; i++)
             if (drops[i].alive) dropRenderers[i].transform.position = drops[i].pos;
 

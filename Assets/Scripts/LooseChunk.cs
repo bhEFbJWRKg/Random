@@ -134,6 +134,7 @@ public class LooseChunk : MonoBehaviour
 
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         if (rb == null) return;
         if (transform.position.y < -500f) { Destroy(gameObject); return; }
         still = rb.linearVelocity.sqrMagnitude < 0.01f * world.UnitsPerMetre && Mathf.Abs(rb.angularVelocity) < 6f ? still + Time.fixedDeltaTime : 0f;

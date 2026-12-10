@@ -203,6 +203,7 @@ public class Skills : MonoBehaviour
     // ================= On-screen panel (K) =================
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         Keyboard kb = Keyboard.current;
         StickmanController owner = GetComponent<StickmanController>();
         if (owner != null && !owner.IsPlayer) return;             // only the player's skills get the K panel

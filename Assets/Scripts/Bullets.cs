@@ -119,6 +119,7 @@ public class Bullets : MonoBehaviour
     // ================= Flight =================
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         float dt = Time.fixedDeltaTime;
         float g = 9.81f * Upm;
         for (int k = flying.Count - 1; k >= 0; k--)
@@ -322,6 +323,7 @@ public class Bullets : MonoBehaviour
     // The streaks: drawn over the stretch each bullet covered since the last frame (so it reads as one quick line)
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         float upm = Upm;
         float thick = (World.Instance != null ? World.Instance.PixelSize : 0.02f * upm) * 0.8f;
         foreach (Round r in flying)

@@ -2467,6 +2467,7 @@ public class StickmanBlood : MonoBehaviour
     // ================= Every frame =================
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         // Trickles run down the body, one pixel at a time, always downhill in the world
         float dt = Time.deltaTime;
         for (int k = trickles.Count - 1; k >= 0; k--)
@@ -2865,6 +2866,7 @@ public class StickmanBlood : MonoBehaviour
 
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         // one light for every stickman
         Vector2 d = LightDir2D();
         Vector3 L = new Vector3(d.x * 0.82f, d.y * 0.82f, 0.57f).normalized;

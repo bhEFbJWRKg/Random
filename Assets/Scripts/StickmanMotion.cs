@@ -282,6 +282,7 @@ public partial class StickmanController
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         bool autoRec = recordJoints && !recDone && Time.timeSinceLevelLoad > 3f;
         if (playerControlled && rec == null && motionReady && (autoRec || (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)))
         {

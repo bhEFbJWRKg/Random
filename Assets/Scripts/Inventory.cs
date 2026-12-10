@@ -70,6 +70,7 @@ public class Inventory : MonoBehaviour
 
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         if (me == null || StickmanController.Player != me) return;
         Keyboard kb = Keyboard.current;
         if (kb != null)

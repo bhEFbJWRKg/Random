@@ -82,6 +82,7 @@ public class CameraFollow : MonoBehaviour
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         if (target == null)
         {
             target = StickmanController.Player;

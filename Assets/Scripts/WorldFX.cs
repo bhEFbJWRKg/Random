@@ -95,6 +95,7 @@ public class WorldFX : MonoBehaviour
 
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         if (later.Count > 0)
         {
             running.Clear(); running.AddRange(later); later.Clear();

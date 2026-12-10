@@ -2390,6 +2390,7 @@ public partial class StickmanController : MonoBehaviour
     // ================= Input =================
     private void Update()
     {
+        using var perf = PerfLog.Time(this, "Update");
         if (!playerControlled || IsPuppet) return;      // an AI (or another script) sets the inputs instead
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
@@ -2516,6 +2517,7 @@ public partial class StickmanController : MonoBehaviour
     // ================= Physics =================
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         float dt = Time.fixedDeltaTime;
         if (parts.Count == 0 || IsPuppet) return;                   // a puppet is moved by its owner, not simulated here
         HeartStep(dt);

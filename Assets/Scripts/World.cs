@@ -247,6 +247,7 @@ public class World : MonoBehaviour
     // ================= Streaming =================
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         if (Settings == null) return;
         StreamNow(false, null);
         // finished chunks from the other cores
@@ -557,6 +558,7 @@ public class World : MonoBehaviour
         World w = Instance;
         float reach = radius * 2.2f;
         Carve(centre, radius, 3f);
+        HitStop.Blast(centre, radius);                          // (GLOW: a close one holds the game a moment)
         WorldFX.Dust(centre, radius * 1.5f, 30);
         foreach (Collider2D col in Physics2D.OverlapCircleAll(centre, reach))
         {

@@ -187,6 +187,7 @@ public class Entrails : MonoBehaviour
     // Drips for a while, smears where it drags along the ground
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         segs.RemoveAll(r => r == null);
         if (segs.Count == 0) { Destroy(gameObject); return; }
         if (segs[0].position.y < -100f) { Destroy(gameObject); return; }

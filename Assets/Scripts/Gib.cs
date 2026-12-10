@@ -349,6 +349,7 @@ public class Gib : MonoBehaviour
     // Bleeds for a few seconds after being torn off
     private void FixedUpdate()
     {
+        using var perf = PerfLog.Time(this, "FixedUpdate");
         if (transform.position.y < -100f) { Destroy(gameObject); return; }
         // Came to rest: it lies in a little pool of its own blood
         if (!settled)
