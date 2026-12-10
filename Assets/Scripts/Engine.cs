@@ -169,7 +169,7 @@ public static class HitStop
     public static void Blast(Vector2 at, float radius)
     {
         var cam = GlowEngine.Cam; if (cam == null) return;
-        float upm = Mathf.Max(0.0001f, WorldCoordinates.UnitsPerMeter);
+        float upm = World.Instance != null ? Mathf.Max(0.0001f, World.Instance.UnitsPerMetre) : 1f;   // (the World's size, the one blasts are made in)
         float d = Vector2.Distance(cam.position, at) / upm, r = radius / upm;
         float k = Mathf.Clamp01(1f - d / Mathf.Max(1f, Tune.D.hitStopBlastRange)) * Mathf.Clamp01(r / 2f);
         if (k > 0.15f) Hit(0.4f + 0.6f * k);
