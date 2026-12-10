@@ -135,7 +135,7 @@ public class Gib : MonoBehaviour
             sr.sortingOrder = look.sortingOrder;
         }
 
-        var rb = go.AddComponent<Rigidbody2D>();
+        var rb = go.AddComponent<Rigidbody2D>(); CollisionBubbles.Watch(rb);
         int dt = Mathf.Max(1, StickmanBlood.CurrentDetail);
         rb.mass = Mathf.Max(0.03f, mine.Count * 0.004f / (dt * dt));
         rb.interpolation = RigidbodyInterpolation2D.Interpolate;

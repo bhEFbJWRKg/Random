@@ -59,7 +59,7 @@ public class LooseChunk : MonoBehaviour
         SpriteRenderer template = world.GetComponentInChildren<SpriteRenderer>();
         if (template != null) { lc.sr.sharedMaterial = template.sharedMaterial; lc.sr.sortingLayerID = template.sortingLayerID; lc.sr.sortingOrder = template.sortingOrder + 1; }
         lc.BuildCollider();
-        lc.rb = go.AddComponent<Rigidbody2D>();
+        lc.rb = go.AddComponent<Rigidbody2D>(); CollisionBubbles.Watch(lc.rb);   // (ground under it from its first step)
         lc.rb.mass = Mathf.Max(1f, kg);
         lc.rb.interpolation = RigidbodyInterpolation2D.Interpolate;
         lc.rb.angularDamping = 0.3f;

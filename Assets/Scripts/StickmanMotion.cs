@@ -773,6 +773,7 @@ public partial class StickmanController
     private bool GroundUnder(Vector2 from, float reach, out float groundY)
     {
         groundY = 0f;
+        CollisionBubbles.Ray(from, Vector2.down, reach);
         int n = Physics2D.Raycast(from, Vector2.down, worldFilter, groundHits, reach);
         float best = float.MaxValue;
         for (int i = 0; i < n; i++)

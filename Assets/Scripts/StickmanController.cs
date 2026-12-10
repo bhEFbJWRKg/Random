@@ -2318,6 +2318,7 @@ public partial class StickmanController : MonoBehaviour
         Vector2 from = foot.rb.position + Vector2.up * 0.1f;
         float best = float.MaxValue;
         Vector2 ground = default;
+        CollisionBubbles.Ray(from, Vector2.down, 0.6f);
         int hits = Physics2D.Raycast(from, Vector2.down, worldFilter, groundHits, 0.6f);
         for (int h = 0; h < hits; h++)
             if (IsWorld(groundHits[h].collider) && groundHits[h].distance < best) { best = groundHits[h].distance; ground = groundHits[h].point; }

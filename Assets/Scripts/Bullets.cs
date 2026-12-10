@@ -152,6 +152,7 @@ public class Bullets : MonoBehaviour
         for (int guard = 0; guard < 12 && dist > 1e-5f && r.alive; guard++)
         {
             // the first body or loose thing on the line
+            CollisionBubbles.Ray(r.pos, r.dir, dist);
             RaycastHit2D[] hits = Physics2D.RaycastAll(r.pos, r.dir, dist);
             RaycastHit2D best = default;
             float bestD = float.MaxValue;

@@ -124,6 +124,7 @@ public class WorldLoading : MonoBehaviour
     // Solid ground with a collider under this point (not a person)
     private static bool GroundBelow(Vector2 p, float reach)
     {
+        CollisionBubbles.Ray(p, Vector2.down, reach);
         RaycastHit2D[] hits = Physics2D.RaycastAll(p, Vector2.down, reach);
         if (hits == null) return false;
         foreach (RaycastHit2D h in hits)

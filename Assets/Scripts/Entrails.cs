@@ -70,7 +70,7 @@ public class Entrails : MonoBehaviour
             }
             go.transform.localScale = Vector3.one * (pixelSize * 32f);   // the sprite is made at 32 pixels per unit
 
-            var rb = go.AddComponent<Rigidbody2D>();
+            var rb = go.AddComponent<Rigidbody2D>(); CollisionBubbles.Watch(rb);
             rb.mass = colon ? 0.09f : 0.05f;
             rb.linearDamping = 0.6f;
             rb.angularDamping = 2f;

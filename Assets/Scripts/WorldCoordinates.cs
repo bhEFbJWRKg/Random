@@ -83,6 +83,7 @@ public class WorldCoordinates : MonoBehaviour
         if (player == null) return;
         Vector2 from = player.SmoothPosition;
         float best = float.MaxValue;
+        CollisionBubbles.Ray(from, Vector2.down, 50f);
         foreach (RaycastHit2D hit in Physics2D.RaycastAll(from, Vector2.down, 50f))
         {
             if (hit.collider == null || hit.collider.isTrigger || StickmanController.FromCollider(hit.collider) == player) continue;

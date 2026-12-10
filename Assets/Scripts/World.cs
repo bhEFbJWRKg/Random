@@ -76,6 +76,8 @@ public class World : MonoBehaviour
         public readonly List<BoxCollider2D> boxes = new List<BoxCollider2D>();
         public CompositeCollider2D comp;
         public bool texDirty, colDirty;
+        public bool colOn;                                        // has its colliders right now (collision bubbles)
+        public int wantStep = -1000;                              // the physics step a bubble or a ray last wanted them
         public int editsApplied;                                  // edits replayed so far (by index)
     }
 
@@ -164,7 +166,8 @@ public class World : MonoBehaviour
         StreamNow(true, null);
         Vector2 spawn = SpawnFor(0);
         StreamNow(true, spawn);
-        foreach (var kv in chunks) { BuildColliders(kv.Value); kv.Value.colDirty = false; }
+        // (with collision bubbles, colliders come on the first physics step, round whatever is there)
+        if (!CollisionBubbles.On) foreach (var kv in chunks) { BuildColliders(kv.Value); kv.Value.colDirty = false; }
         Ready = true;
         LootSpots.Reset();
     }
@@ -264,7 +267,9 @@ public class World : MonoBehaviour
         foreach (var kv in chunks)
         {
             Chunk c = kv.Value;
-            if (!c.colDirty) continue;
+            // (with collision bubbles, only chunks that have colliders are kept up to date; the rest get theirs when
+            // a bubble wants them)
+            if (c.colOn ? !c.colDirty : CollisionBubbles.On) continue;
             if (built >= collidersPerFrame && !NearBody(kv.Key)) continue;   // (the ground under anyone is always solid at once)
             c.colDirty = false;
             BuildColliders(c);
@@ -472,6 +477,7 @@ public class World : MonoBehaviour
     {
         c.go.SetActive(false);
         foreach (BoxCollider2D b in c.boxes) b.enabled = false;
+        c.comp.enabled = false; c.colOn = false;
         c.d = null;
         pool.Push(c);
     }
@@ -839,11 +845,47 @@ public class World : MonoBehaviour
         return cnt * 2 >= Cell * Cell;
     }
 
+    // ================= Collision bubbles =================
+    public int ChunksLoaded => chunks.Count;
+    public int ChunksColliding { get; private set; }
+    // The chunks touching this box (world units) get their colliders now, if they haven't got them or they're out of date
+    public void Want(float x0, float y0, float x1, float y1, int step)
+    {
+        if (Settings == null) return;
+        float cu = C / PPU;
+        int kx0 = Mathf.FloorToInt(x0 / cu), kx1 = Mathf.FloorToInt(x1 / cu), ky0 = Mathf.FloorToInt(y0 / cu), ky1 = Mathf.FloorToInt(y1 / cu);
+        if ((kx1 - kx0 + 1) * (ky1 - ky0 + 1) > 400) return;   // (a runaway box: something nonsensical, not worth a hitch)
+        for (int ky = ky0; ky <= ky1; ky++)
+            for (int kx = kx0; kx <= kx1; kx++)
+            {
+                if (!chunks.TryGetValue(new Vector2Int(kx, ky), out Chunk c)) continue;
+                c.wantStep = step;
+                if (c.colOn && !c.colDirty) continue;
+                c.colDirty = false;
+                using (PerfLog.Section("Bubbles: building a chunk's colliders")) BuildColliders(c);
+            }
+    }
+    // Chunks nothing has wanted for a while lose their colliders (the boxes are kept, to be used again)
+    public void Release(int step, int linger)
+    {
+        int on = 0;
+        foreach (var kv in chunks)
+        {
+            Chunk c = kv.Value;
+            if (!c.colOn) continue;
+            if (step - c.wantStep <= linger) { on++; continue; }
+            c.colOn = false; c.comp.enabled = false;
+            foreach (BoxCollider2D b in c.boxes) b.enabled = false;
+        }
+        ChunksColliding = on;
+    }
+
     // Solid, not just an outline: the solid cells as boxes (each as wide, then as tall, as it can go), merged by a
     // composite collider into polygons. A body pushed into solid ground is pushed back out (a thin outline let his feet,
     // pressed into the ground to stand, slip through it and fall out of the world)
     private void BuildColliders(Chunk c)
     {
+        c.colOn = true; c.comp.enabled = true;
         int n = C / Cell, cx0 = c.key.x * n, cy0 = c.key.y * n;
         var solid = new bool[n * n];
         var used = new bool[n * n];

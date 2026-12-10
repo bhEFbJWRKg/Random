@@ -9,6 +9,7 @@
 //   Clock     jobs that run every so often (looking, deciding, planning a way), spread over frames within a budget.
 //             Nothing uses it yet (there is no AI in the game right now): it's here for when there is
 //   HitStop   a split-second freeze on your heavy moments (an explosion close to you, for now)
+//   Bubbles   the ground has colliders only round what moves (CollisionBubbles.cs)
 //   Bench     F7: GLOW BENCH (GlowBench.cs), the built-in benchmark
 //   Report    F9: five seconds of where every frame's time goes, saved as a file (GlowProfiler.cs)
 // (Arena's Director tiers, blob shadows and dynamic resolution are not here: there is only the player for the tiers to
@@ -20,7 +21,7 @@ using UnityEngine.InputSystem;
 public static class Glow
 {
     // The build, shown in the F6 readout, the F9 report and glow_bench.txt. Bump it with every change worth measuring
-    public const string Build = "overwhelmed 2 (GLOW engine: core)";
+    public const string Build = "overwhelmed 4 (collision bubbles)";
 }
 
 // ------------------------------------------------------------------------------------------------- tunables
@@ -32,6 +33,7 @@ public class TuneData
     public float hitStopLength = 1f;      // 1 = as tuned; 0.5 half as long, 2 twice
     public float hitStopBlastRange = 25f; // metres: explosions further than this from the camera don't hold the game
     public float clockBudget = 2f;        // ms a frame for the Clock's jobs; what doesn't fit runs first next frame
+    public bool collisionBubbles = false; // the ground has colliders only round what moves (CollisionBubbles.cs: off, it measured no faster here)
 }
 
 public static class Tune
@@ -88,6 +90,7 @@ public class GlowEngine : MonoBehaviour
         var go = new GameObject("GLOW Engine");
         inst = go.AddComponent<GlowEngine>();
         go.AddComponent<GlowProfiler>();
+        CollisionBubbles.Ensure();
         DontDestroyOnLoad(go);
     }
 
@@ -130,14 +133,16 @@ public class GlowEngine : MonoBehaviour
         float kb = gcN > 0 ? gcSum / gcN / 1024f : 0f; gcSum = 0f; gcN = 0;
         int bodies = 0; foreach (var s in StickmanController.All) if (s != null) bodies++;
         hudLine = $"GLOW  {(avg > 0f ? 1f / avg : 0f):0} FPS   {avg * 1000f:0.0} ms   worst {worst * 1000f:0} ms";
-        hudLine2 = $"garbage {(gc.Valid ? kb.ToString("0.0") + " KB" : "?")} a frame   bodies {bodies}   clock {Clock.Ran}/{Clock.Jobs} jobs, {Clock.Waited} waited";
+        var w = World.Instance;
+        string ground = w == null ? "" : CollisionBubbles.On ? $"   ground colliders {w.ChunksColliding}/{w.ChunksLoaded} chunks" : $"   ground colliders all {w.ChunksLoaded} chunks";
+        hudLine2 = $"garbage {(gc.Valid ? kb.ToString("0.0") + " KB" : "?")} a frame   bodies {bodies}   clock {Clock.Ran}/{Clock.Jobs} jobs{ground}";
     }
 
     void OnGUI()
     {
         if (!Tune.D.hud || Event.current.type != EventType.Repaint) return;
         if (style == null) { style = new GUIStyle(GUI.skin.label) { fontSize = 12 }; style.normal.textColor = new Color(0.85f, 1f, 0.85f); }
-        float w = 330f, h = 18f, y = Screen.height - 10f - 2f * h;
+        float w = 470f, h = 18f, y = Screen.height - 10f - 2f * h;
         var c = GUI.color;
         GUI.color = new Color(0f, 0f, 0f, 0.45f); GUI.DrawTexture(new Rect(8f, y - 3f, w, 2f * h + 6f), Texture2D.whiteTexture);
         GUI.color = c;

@@ -377,6 +377,7 @@ public class BloodSystem : MonoBehaviour
         bodyPoint = default;
         bool found = false;
         float bestDist = float.MaxValue, bodyDist = float.MaxValue;
+        CollisionBubbles.Ray(from, dir, dist);
         int n = Physics2D.Raycast(from, dir, filter, hitBuffer, dist);
         for (int i = 0; i < n; i++)
         {
@@ -408,6 +409,7 @@ public class BloodSystem : MonoBehaviour
     // Any other solid, non-moving collider here (walls and props that aren't destructible terrain)
     private bool OtherSolid(Vector2 p)
     {
+        CollisionBubbles.Area(p, 0.05f);
         int n = Physics2D.OverlapPoint(p, filter, overlapBuffer);
         for (int i = 0; i < n; i++)
             if (IsSurface(overlapBuffer[i]) && overlapBuffer[i].GetComponent<WorldImpacts>() == null) return true;   // (the world itself is read from its pixels)

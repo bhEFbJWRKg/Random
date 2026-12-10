@@ -2192,6 +2192,7 @@ public class StickmanBlood : MonoBehaviour
                 if (lv > 0.3f && l.depth[i] == 1)
                 {
                     hits.Clear();
+                    CollisionBubbles.Area(ToWorld(l, x, y) + Vector2.down * px * 1.2f, 0.05f);
                     if (Physics2D.OverlapPoint(ToWorld(l, x, y) + Vector2.down * px * 1.2f, filter, hits) > 0)
                         foreach (Collider2D hc in hits)
                             if (hc.attachedRigidbody == null || hc.attachedRigidbody.bodyType == RigidbodyType2D.Static) { lv = 0f; break; }
