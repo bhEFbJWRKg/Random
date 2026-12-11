@@ -223,9 +223,10 @@ public static class LootSpots
         }
     }
 
+    private static readonly List<int> pruneScratch = new List<int>();
     public static void Prune(World w)
     {
-        var drop = new List<int>();
+        var drop = pruneScratch; drop.Clear();   // (reused: called whenever chunks are put away)
         foreach (var kv in live)
             if (kv.Value == null || !World.Loaded(kv.Value.transform.position + Vector3.up * 0.1f)) drop.Add(kv.Key);
         foreach (int id in drop) { if (live[id] != null) Object.Destroy(live[id].gameObject); live.Remove(id); }

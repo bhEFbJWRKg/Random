@@ -47,6 +47,7 @@ public class PlayerSpawner : MonoBehaviour
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         World w = World.Instance;
         if (w != null && !w.Ready) return;                         // the ground isn't there yet
         Vector3 at = prefab.transform.position;

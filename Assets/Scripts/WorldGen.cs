@@ -79,7 +79,30 @@ public static class WorldGen
             int n = size * size;
             mat = new byte[n]; fore = new Color32[n]; back = new Color32[n]; backKind = new byte[n];
         }
+        // empty again (Generate leaves the sky untouched: it counts on everything starting empty)
+        public void Clear()
+        {
+            System.Array.Clear(mat, 0, mat.Length); System.Array.Clear(fore, 0, fore.Length);
+            System.Array.Clear(back, 0, back.Length); System.Array.Clear(backKind, 0, backKind.Length);
+        }
     }
+
+    // Chunk data is pooled (overwhelmed 5): each chunk is 40 KB of arrays, and crossing the land at 10 m/s brings in
+    // about 90 chunks a second, so making them new was about 3.6 MB of garbage a second. Taken on any thread (the
+    // chunks are made on the other cores); given back by World when a chunk is put away or a finished one isn't needed.
+    private static readonly System.Collections.Concurrent.ConcurrentBag<ChunkData> spare = new System.Collections.Concurrent.ConcurrentBag<ChunkData>();
+    private const int SpareMax = 160;   // (at most 6.4 MB waiting: more than a screenful of chunks turning over)
+    public static ChunkData TakeChunk(Vector2Int key, int size)
+    {
+        while (spare.TryTake(out ChunkData d))
+        {
+            if (d.size != size) continue;   // (a world made with another chunk size: let it go)
+            d.key = key; d.Clear();
+            return d;
+        }
+        return new ChunkData(key, size);
+    }
+    public static void GiveChunk(ChunkData d) { if (d != null && spare.Count < SpareMax) spare.Add(d); }
 
     // ================= Noise (deterministic: integer hashing and plain arithmetic only) =================
     public static float Hash(int x, int y, int s)
@@ -172,9 +195,11 @@ public static class WorldGen
     private static readonly Dictionary<long, Plot> plotCache = new Dictionary<long, Plot>();
 
     // Every plot whose footprint (plus a margin) touches x0..x1 metres
-    public static List<Plot> PlotsIn(Settings s, float x0, float x1)
+    public static List<Plot> PlotsIn(Settings s, float x0, float x1) => PlotsIn(s, x0, x1, new List<Plot>());
+    // (into a list you keep: no garbage. It's emptied first)
+    public static List<Plot> PlotsIn(Settings s, float x0, float x1, List<Plot> list)
     {
-        var list = new List<Plot>();
+        list.Clear();
         if (s.testMap) return list;
         for (int i = Fl(x0 / CityCell) - 1; i <= Fl(x1 / CityCell) + 1; i++)
         {
@@ -187,6 +212,14 @@ public static class WorldGen
             if (p != null && p.x1 + 4f >= x0 && p.x0 - 4f <= x1) list.Add(p);
         }
         return list;
+    }
+
+    // Already made? (checked before the maker is made: a lambda that captures s and i is a new object on every call,
+    // even when the plot was cached, and these are asked for for every chunk and every ground lookup)
+    private static bool Have(Settings s, int kind, int i, out Plot p)
+    {
+        long key = ((long)s.seed << 32) ^ ((long)kind << 28) ^ (uint)i;
+        lock (plotCache) return plotCache.TryGetValue(key, out p);
     }
 
     private static Plot Cached(Settings s, int kind, int i, System.Func<Plot> make)
@@ -205,7 +238,8 @@ public static class WorldGen
         return made;
     }
 
-    private static Plot CityPlot(Settings s, int i) => Cached(s, 1, i, () =>
+    private static Plot CityPlot(Settings s, int i) => Have(s, 1, i, out Plot p) ? p : MakeCityPlot(s, i);
+    private static Plot MakeCityPlot(Settings s, int i) => Cached(s, 1, i, () =>
     {
         int seed = s.seed * 31 + i * 7919;
         float r(int k) => Hash(i, k, s.seed + 300);
@@ -244,7 +278,8 @@ public static class WorldGen
         return p;
     });
 
-    private static Plot CabinPlot(Settings s, int i) => Cached(s, 2, i, () =>
+    private static Plot CabinPlot(Settings s, int i) => Have(s, 2, i, out Plot p) ? p : MakeCabinPlot(s, i);
+    private static Plot MakeCabinPlot(Settings s, int i) => Cached(s, 2, i, () =>
     {
         float cx = (i + 0.5f) * CabinCell;
         if (Forest(s, cx) < 0.9f || Hash(i, 0, s.seed + 400) > 0.45f) return null;
@@ -434,13 +469,14 @@ public static class WorldGen
 
     // ================= Making a chunk =================
     // Fills in one chunk of the world. Safe to call from any thread.
+    [System.ThreadStatic] private static List<Plot> genPlots;   // (one per core making chunks)
     public static void Generate(Settings s, ChunkData d)
     {
         if (s.testMap) { TestFloor(s, d); return; }
         int Cn = d.size, gx0 = d.key.x * Cn, gy0 = d.key.y * Cn;
         float ppm = s.ppm;
         float xm0 = gx0 / ppm, xm1 = (gx0 + Cn) / ppm;
-        var plots = PlotsIn(s, xm0 - 6f, xm1 + 6f);
+        var plots = PlotsIn(s, xm0 - 6f, xm1 + 6f, genPlots ??= new List<Plot>());
         var cv = new Canvas(s, d);
 
         // The ground, column by column

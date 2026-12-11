@@ -115,6 +115,7 @@ public class BloodSystem : MonoBehaviour
     private int sortingLayer;
     private Camera cam;
     private float dryTimer, flowTimer, runTimer;
+    private int dryNext;
     private int checkChunk, checkIndex;
     private float Px => 1f / pixelsPerUnit;
     // world units per metre (the stickman sets it)
@@ -546,18 +547,21 @@ public class BloodSystem : MonoBehaviour
 
         float dt = Time.deltaTime;
         flowTimer += dt;
-        if (flowTimer >= 1f / Mathf.Max(1f, flowRate)) { flowTimer = 0f; Flow(); }
-        StepRuns(dt);
-        CheckGround();
+        if (flowTimer >= 1f / Mathf.Max(1f, flowRate)) { flowTimer = 0f; using (PerfLog.Section("Blood: flow")) Flow(); }
+        using (PerfLog.Section("Blood: runs")) StepRuns(dt);
+        using (PerfLog.Section("Blood: ground check")) CheckGround();
 
         // Drying: every stain browns with its own age (checked twice a second, it's slow anyway)
+        // (overwhelmed 5: the stained chunks take turns over the half second, one a tick. All of them in one frame was a
+        // hitch twice a second once there was a lot of blood about)
         dryTimer -= dt;
-        if (dryTimer <= 0f)
+        if (dryTimer <= 0f && chunkList.Count > 0)
+        using (PerfLog.Section("Blood: drying"))
         {
-            dryTimer = 0.5f;
-            foreach (Chunk ch in chunkList)
+            dryTimer = 0.5f / chunkList.Count;
+            Chunk ch = chunkList[dryNext++ % chunkList.Count];
+            if (ch.wet)
             {
-                if (!ch.wet) continue;
                 bool stillWet = false;
                 for (int i = 0; i < ch.px.Length; i++)
                 {
@@ -572,6 +576,7 @@ public class BloodSystem : MonoBehaviour
             }
         }
 
+        using var up = PerfLog.Section("Blood: uploads");
         foreach (Chunk ch in chunkList)
         {
             if (!ch.dirty) continue;

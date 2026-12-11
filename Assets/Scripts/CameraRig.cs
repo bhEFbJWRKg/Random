@@ -25,6 +25,7 @@ public class CameraRig : MonoBehaviour
 
     private void LateUpdate()
     {
+        using var perf = PerfLog.Time(this, "LateUpdate");
         if (Time.unscaledTime < nextCheck && cam != null && cam.enabled) return;
         nextCheck = Time.unscaledTime + 1f;                     // checked every second (in case a camera gets added or changed)
         Fix();

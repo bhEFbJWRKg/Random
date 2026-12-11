@@ -2521,17 +2521,17 @@ public partial class StickmanController : MonoBehaviour
         using var perf = PerfLog.Time(this, "FixedUpdate");
         float dt = Time.fixedDeltaTime;
         if (parts.Count == 0 || IsPuppet) return;                   // a puppet is moved by its owner, not simulated here
-        HeartStep(dt);
-        BreathStep(dt);
-        Bleeding(dt);
-        OrgansStep(dt);
-        LimbRot(dt);
-        StaminaStep(dt);
-        EnergyStep(dt);
-        HealStep(dt);
-        BonesStep(dt);
+        using (PerfLog.Section("Body: HeartStep")) HeartStep(dt);
+        using (PerfLog.Section("Body: BreathStep")) BreathStep(dt);
+        using (PerfLog.Section("Body: Bleeding")) Bleeding(dt);
+        using (PerfLog.Section("Body: OrgansStep")) OrgansStep(dt);
+        using (PerfLog.Section("Body: LimbRot")) LimbRot(dt);
+        using (PerfLog.Section("Body: StaminaStep")) StaminaStep(dt);
+        using (PerfLog.Section("Body: EnergyStep")) EnergyStep(dt);
+        using (PerfLog.Section("Body: HealStep")) HealStep(dt);
+        using (PerfLog.Section("Body: BonesStep")) BonesStep(dt);
         if (IsDead && state != State.Ragdoll) GoRagdoll(Vector2.zero, 0f, parts[torso].rb.position); // dropped dead on his feet
-        MotionStep(dt);
+        using (PerfLog.Section("Body: MotionStep")) MotionStep(dt);
     }
 
     // The hit goes into the body part that was struck, and the joints pass it on to the rest,

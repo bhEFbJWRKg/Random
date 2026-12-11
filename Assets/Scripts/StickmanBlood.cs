@@ -198,6 +198,7 @@ public class StickmanBlood : MonoBehaviour
         public float greenDelay;                                 // how long after death the green discolouration reaches this part
         public bool prepared;                                    // ready to decompose
         public bool refresh;                                     // every pixel needs recolouring (done a few layers per frame)
+        public int refreshAt;                                    // how far through the recolouring it got (it carries on next frame)
         public int[] src;                                        // crushed: which pixel's tissue each pixel now holds (null = its own)
         public Color32[] undentCol;                              // the picture before any crushing (put back if he's revived)
         public byte[] undentDepth, undentVein;
@@ -1610,22 +1611,27 @@ public class StickmanBlood : MonoBehaviour
 
     private void RefreshAll()
     {
-        foreach (Layer l in layers) l.refresh = true;            // done a few parts per frame (LateUpdate)
+        foreach (Layer l in layers) { l.refresh = true; l.refreshAt = 0; }   // done a few parts per frame (LateUpdate)
     }
 
     // Recolours every pixel of the parts waiting for it, up to a budget of pixels per frame
-    private int refreshNext;
+    private int refreshNext, dryNext;
+    // (overwhelmed 5: a budget in pixels a frame, carried on where it stopped, even halfway through a layer. It used to
+    // finish every layer it started, 30,000 pixels in one go: a 9 ms frame in a build)
     private void RefreshSome(int budget)
     {
-        for (int tries = 0; tries < layers.Count && budget > 0; tries++)
+        for (int tries = 0; tries <= layers.Count && budget > 0; tries++)
         {
             Layer l = layers[refreshNext % layers.Count];
-            refreshNext++;
-            if (!l.refresh) continue;
-            l.refresh = false;
-            for (int i = 0; i < l.px.Length; i++) if (l.baseCol[i].a >= 10) l.px[i] = Shade(l, i);
+            if (!l.refresh) { refreshNext++; continue; }
+            int end = Mathf.Min(l.px.Length, l.refreshAt + budget);
+            for (int i = l.refreshAt; i < end; i++) if (l.baseCol[i].a >= 10) l.px[i] = Shade(l, i);
+            budget -= end - l.refreshAt;
+            l.refreshAt = end;
             l.dirty = true;
-            budget -= l.px.Length;
+            if (end < l.px.Length) return;                       // (the rest of this layer next frame)
+            l.refresh = false; l.refreshAt = 0;
+            refreshNext++;
         }
     }
 
@@ -2254,7 +2260,7 @@ public class StickmanBlood : MonoBehaviour
             if (l.layer[i] == Bone) l.hp[i] = Mathf.Min(l.hp[i], skinMuscleBoneToughness.z * brittle);
         // Bloat: gas swells the belly (and the face), then the belly bursts and it all goes down
         ApplyBloat(l, Smooth01((t - 0.12f) / 0.14f) * (t < 0.31f ? 1f : 0f));
-        l.refresh = true;                                        // recoloured a few parts per frame, so it never hitches
+        l.refresh = true; l.refreshAt = 0;                       // recoloured a few parts per frame, so it never hitches
     }
 
     private void ApplyBloat(Layer l, float amount)
@@ -2503,13 +2509,16 @@ public class StickmanBlood : MonoBehaviour
         }
 
         // Fresh blood slowly dries (checked twice a second, it's slow anyway)
+        // (overwhelmed 5: one part at a time, the parts taking turns over the half second. All of them at once was a 5 ms
+        // frame twice a second in a build)
         dryTimer -= dt;
-        if (dryTimer <= 0f)
+        if (dryTimer <= 0f && layers.Count > 0)
+        using (PerfLog.Section("Skin: drying"))
         {
-            dryTimer = 0.5f;
-            foreach (Layer l in layers)
+            dryTimer = 0.5f / layers.Count;
+            Layer l = layers[dryNext++ % layers.Count];
+            if (l.wet)
             {
-                if (!l.wet) continue;
                 bool stillWet = false;
                 for (int i = 0; i < l.coat.Length; i++)
                 {
@@ -2524,28 +2533,28 @@ public class StickmanBlood : MonoBehaviour
 
         // Healing (the living only) and bruises changing colour: slow, once a second
         healTimer -= dt;
-        if (healTimer <= 0f) { healTimer = 1f; HealTick(1f); }
+        if (healTimer <= 0f) { healTimer = 1f; using (PerfLog.Section("Skin: healing")) HealTick(1f); }
 
         // Maggots crawl: each one stays where it is and now and then inches over a pixel
         maggotTimer -= dt;
         if (maggotTimer <= 0f)
         {
             maggotTimer = 0.4f;
-            foreach (Layer l in layers) if (l.maggots.Count > 0 || l.crawlers.Count > 0) CrawlMaggots(l);
+            using (PerfLog.Section("Skin: maggots")) foreach (Layer l in layers) if (l.maggots.Count > 0 || l.crawlers.Count > 0) CrawlMaggots(l);
         }
 
-        RefreshSome(30000);
+        using (PerfLog.Section("Skin: RefreshSome")) RefreshSome(6000);   // (about 2 ms at most in a build; a whole body takes a few frames)
         foreach (Layer l in layers)
         {
             if (l.dirty)
             {
                 l.dirty = false;
-                Color32[] shown = Compose(l);
-                l.tex.SetPixels32(shown);
-                l.tex.Apply();
-                if (ShapeChanged(l, shown)) UpdateShadow(l, shown);
+                Color32[] shown;
+                using (PerfLog.Section("Skin: Compose")) shown = Compose(l);
+                using (PerfLog.Section("Skin: upload")) { l.tex.SetPixels32(shown); l.tex.Apply(); }
+                using (PerfLog.Section("Skin: shape and shadow")) if (ShapeChanged(l, shown)) UpdateShadow(l, shown);
             }
-            DepthUpkeep(l);
+            using (PerfLog.Section("Skin: DepthUpkeep")) DepthUpkeep(l);
         }
     }
 

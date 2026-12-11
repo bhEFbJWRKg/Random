@@ -97,7 +97,12 @@ public class GlowBench : MonoBehaviour
     void Update()
     {
         var k = Keyboard.current;
-        if (stage == Stage.Done) { if (k != null && k.escapeKey.wasPressedThisFrame) { Destroy(gameObject); run = null; } return; }
+        if (stage == Stage.Done)
+        {
+            if (GlowEngine.AutoBenching) { foreach (var l in lines) Debug.Log("GLOW bench: " + l); Application.Quit(); }   // (couldn't run, or finished: nobody is watching)
+            if (k != null && k.escapeKey.wasPressedThisFrame) { Destroy(gameObject); run = null; }
+            return;
+        }
         if (k != null && k.escapeKey.wasPressedThisFrame) { Finish("stopped"); return; }
         if (you == null || world == null) { Finish("stopped"); return; }
         float t = Time.realtimeSinceStartup - t0;
@@ -189,6 +194,7 @@ public class GlowBench : MonoBehaviour
         catch (System.Exception e) { lines.Add("Couldn't save: " + e.Message); }
         foreach (var l in lines) Debug.Log(l);
         lines.Add("Esc or F7 to close.");
+        if (GlowEngine.AutoBenching) Application.Quit();   // (started by -glowbench: nobody is watching)
     }
 
     void OnDestroy() { if (run == this) run = null; if (stage != Stage.Done) Finish("stopped"); }

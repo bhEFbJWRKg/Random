@@ -86,6 +86,14 @@ public class World : MonoBehaviour
     private readonly ConcurrentQueue<(WorldGen.ChunkData d, int edits, int generation)> done = new ConcurrentQueue<(WorldGen.ChunkData, int, int)>();
     private readonly Stack<Chunk> pool = new Stack<Chunk>();
     private readonly List<Vector2Int> wanted = new List<Vector2Int>();
+    // (kept and reused: streaming runs twice a frame, and anything new here was garbage every frame)
+    private readonly List<Vector2Int> goneKeys = new List<Vector2Int>();
+    private readonly List<WorldGen.Plot> groundPlots = new List<WorldGen.Plot>();
+    private static readonly List<Edit> NoEdits = new List<Edit>();   // (never changed: most chunks have no edits)
+    private static readonly Vector2Int[] Sides4 = { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
+    private Vector2 sortCentre;
+    private System.Comparison<Vector2Int> nearestFirst;
+    private bool[] cellSolid, cellUsed;
     private int jobs, generation;
     private int sortingLayer;
     private Transform root;
@@ -252,14 +260,15 @@ public class World : MonoBehaviour
     {
         using var perf = PerfLog.Time(this, "LateUpdate");
         if (Settings == null) return;
-        StreamNow(false, null);
+        using (PerfLog.Section("World: streaming")) StreamNow(false, null);
         // finished chunks from the other cores
         int take = 16;
         while (take-- > 0 && done.TryDequeue(out var job))
+        using (PerfLog.Section("World: installing a chunk"))
         {
             jobs--;
             pending.Remove(job.d.key);
-            if (job.generation != generation || chunks.ContainsKey(job.d.key)) continue;
+            if (job.generation != generation || chunks.ContainsKey(job.d.key)) { WorldGen.GiveChunk(job.d); continue; }
             Install(job.d, job.edits);
         }
         // colliders for chunks that changed (and their neighbours' shared edges)
@@ -272,7 +281,7 @@ public class World : MonoBehaviour
             if (c.colOn ? !c.colDirty : CollisionBubbles.On) continue;
             if (built >= collidersPerFrame && !NearBody(kv.Key)) continue;   // (the ground under anyone is always solid at once)
             c.colDirty = false;
-            BuildColliders(c);
+            using (PerfLog.Section("World: chunk colliders")) BuildColliders(c);
             built++;
         }
         foreach (var kv in chunks)
@@ -280,6 +289,7 @@ public class World : MonoBehaviour
             Chunk c = kv.Value;
             if (!c.texDirty) continue;
             c.texDirty = false;
+            using var up = PerfLog.Section("World: chunk texture upload");
             c.ft.SetPixels32(c.d.fore);
             c.ft.Apply(false);
             c.bt.SetPixels32(c.d.back);
@@ -334,7 +344,7 @@ public class World : MonoBehaviour
         int x0 = v0 - margin, x1 = v1 + margin, y0 = w0 - margin, y1 = w1 + margin;
 
         // put away what's far off
-        var gone = new List<Vector2Int>();
+        var gone = goneKeys; gone.Clear();
         foreach (var kv in chunks)
         {
             Vector2Int k = kv.Key;
@@ -369,7 +379,7 @@ public class World : MonoBehaviour
             for (int i = 0; i < list.Count; i++) { marks[i] = edits.Count; replay[i] = EditsFor(list[i]); }
             Parallel.For(0, list.Count, i =>
             {
-                var d = new WorldGen.ChunkData(list[i], s.chunk);
+                var d = WorldGen.TakeChunk(list[i], s.chunk);
                 WorldGen.Generate(s, d);
                 foreach (Edit e in replay[i]) ApplyEdit(s, d, e, null);
                 made[i] = d;
@@ -388,7 +398,9 @@ public class World : MonoBehaviour
             }
         if (wanted.Count == 0) return;
         Vector2 cc = centre / cu;
-        wanted.Sort((a, b) => ((Vector2)a - cc).sqrMagnitude.CompareTo(((Vector2)b - cc).sqrMagnitude));
+        sortCentre = cc;
+        nearestFirst ??= (a, b) => ((Vector2)a - sortCentre).sqrMagnitude.CompareTo(((Vector2)b - sortCentre).sqrMagnitude);
+        wanted.Sort(nearestFirst);
         foreach (Vector2Int k in wanted)
         {
             if (jobs >= maxJobs) break;
@@ -399,7 +411,7 @@ public class World : MonoBehaviour
             int mark = edits.Count, gen = generation;
             Task.Run(() =>
             {
-                var d = new WorldGen.ChunkData(k, s.chunk);
+                var d = WorldGen.TakeChunk(k, s.chunk);
                 try
                 {
                     WorldGen.Generate(s, d);
@@ -416,8 +428,9 @@ public class World : MonoBehaviour
 
     private List<Edit> EditsFor(Vector2Int k)
     {
-        var list = new List<Edit>();
-        if (editsByChunk.TryGetValue(k, out List<int> ids)) foreach (int id in ids) list.Add(edits[id]);
+        if (!editsByChunk.TryGetValue(k, out List<int> ids) || ids.Count == 0) return NoEdits;
+        var list = new List<Edit>(ids.Count);
+        foreach (int id in ids) list.Add(edits[id]);
         return list;
     }
 
@@ -441,7 +454,7 @@ public class World : MonoBehaviour
         }
         chunks[d.key] = c;
         c.colDirty = true;
-        foreach (Vector2Int n in new[] { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down })
+        foreach (Vector2Int n in Sides4)
             if (chunks.TryGetValue(d.key + n, out Chunk nb)) nb.colDirty = true;
         LootSpots.ChunkLoaded(this, d.key);
     }
@@ -478,6 +491,7 @@ public class World : MonoBehaviour
         c.go.SetActive(false);
         foreach (BoxCollider2D b in c.boxes) b.enabled = false;
         c.comp.enabled = false; c.colOn = false;
+        WorldGen.GiveChunk(c.d);   // (its arrays, for the next chunk made)
         c.d = null;
         pool.Push(c);
     }
@@ -535,7 +549,7 @@ public class World : MonoBehaviour
     public float GroundAt(float x)
     {
         float xm = x / UnitsPerMetre;
-        return WorldGen.Ground(Settings, xm, WorldGen.PlotsIn(Settings, xm - 5f, xm + 5f)) * UnitsPerMetre;
+        return WorldGen.Ground(Settings, xm, WorldGen.PlotsIn(Settings, xm - 5f, xm + 5f, groundPlots)) * UnitsPerMetre;
     }
 
     // ================= Changing the world =================
@@ -561,11 +575,13 @@ public class World : MonoBehaviour
     // An explosion: a crater, debris, and everything nearby thrown and hurt
     public static void Explode(Vector2 centre, float radius, float force, float damage)
     {
+        using var perf = PerfLog.Section("World: explosion");
         World w = Instance;
         float reach = radius * 2.2f;
-        Carve(centre, radius, 3f);
+        using (PerfLog.Section("World: explosion carve")) Carve(centre, radius, 3f);
         HitStop.Blast(centre, radius);                          // (GLOW: a close one holds the game a moment)
-        WorldFX.Dust(centre, radius * 1.5f, 30);
+        using (PerfLog.Section("World: explosion dust")) WorldFX.Dust(centre, radius * 1.5f, 30);
+        using (PerfLog.Section("World: explosion push"))
         foreach (Collider2D col in Physics2D.OverlapCircleAll(centre, reach))
         {
             Rigidbody2D rb = col.attachedRigidbody;
@@ -574,15 +590,15 @@ public class World : MonoBehaviour
             float k = 1f - Mathf.Clamp01(d.magnitude / reach);
             rb.AddForce((d.normalized + Vector2.up * 0.3f) * force * k * rb.mass, ForceMode2D.Impulse);
         }
-        Gib.BlastAll(centre, reach, force, damage);
-        Entrails.BlastAll(centre, reach, force);
+        using (PerfLog.Section("World: explosion gibs")) Gib.BlastAll(centre, reach, force, damage);
+        using (PerfLog.Section("World: explosion entrails")) Entrails.BlastAll(centre, reach, force);
         foreach (StickmanController s in FindObjectsByType<StickmanController>(FindObjectsSortMode.None))
         {
             float d = Vector2.Distance(s.Position, centre);
             if (d > reach) continue;
             float k = 1f - d / reach;
             Vector2 dir = ((s.Position - centre).normalized + Vector2.up * 0.4f).normalized;
-            s.Blast(centre, reach, dir * force * k, damage);
+            using (PerfLog.Section("World: explosion hits a body")) s.Blast(centre, reach, dir * force * k, damage);
         }
     }
 
@@ -887,8 +903,9 @@ public class World : MonoBehaviour
     {
         c.colOn = true; c.comp.enabled = true;
         int n = C / Cell, cx0 = c.key.x * n, cy0 = c.key.y * n;
-        var solid = new bool[n * n];
-        var used = new bool[n * n];
+        if (cellSolid == null || cellSolid.Length != n * n) { cellSolid = new bool[n * n]; cellUsed = new bool[n * n]; }
+        var solid = cellSolid; var used = cellUsed;
+        System.Array.Clear(used, 0, used.Length);
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) solid[y * n + x] = CellSolid(cx0 + x, cy0 + y);
         float px = Cell / PPU;
         int count = 0;
@@ -954,5 +971,5 @@ public class WorldViewKeeper : MonoBehaviour
 {
     private World world;
     private void Awake() => world = GetComponent<World>();
-    private void LateUpdate() { if (world != null) world.KeepViewFilled(); }
+    private void LateUpdate() { using var perf = PerfLog.Time(this, "LateUpdate"); if (world != null) world.KeepViewFilled(); }
 }

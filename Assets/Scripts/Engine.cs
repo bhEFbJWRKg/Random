@@ -21,7 +21,7 @@ using UnityEngine.InputSystem;
 public static class Glow
 {
     // The build, shown in the F6 readout, the F9 report and glow_bench.txt. Bump it with every change worth measuring
-    public const string Build = "overwhelmed 4 (collision bubbles)";
+    public const string Build = "overwhelmed 5 (streaming garbage)";
 }
 
 // ------------------------------------------------------------------------------------------------- tunables
@@ -109,8 +109,23 @@ public class GlowEngine : MonoBehaviour
         var k = Keyboard.current;
         if (k != null && k.f6Key.wasPressedThisFrame) Tune.D.hud = !Tune.D.hud;
         if (k != null && k.f7Key.wasPressedThisFrame) GlowBench.Toggle();
+        AutoBench();
         var cm = Camera.main; Cam = cm != null ? cm.transform : null;
         Frames();
+    }
+
+    // ---- "-glowbench" on the command line: the bench starts by itself 5 s after the world is made, and the game quits
+    // when it's done (for measuring a build without anyone at the keys: Overwhelmed!.exe -glowbench)
+    static bool autoChecked, autoBench; static float autoT = -1f;
+    public static bool AutoBenching => autoBench;
+    void AutoBench()
+    {
+        if (!autoChecked) { autoChecked = true; autoBench = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-glowbench") >= 0; if (autoBench) Application.runInBackground = true; }
+        if (!autoBench || autoT == -2f) return;
+        var w = World.Instance;
+        if (w == null || !w.Ready) return;
+        if (autoT < 0f) autoT = Time.realtimeSinceStartup + 5f;
+        if (Time.realtimeSinceStartup >= autoT) { autoT = -2f; GlowBench.Toggle(); }
     }
 
     // ---- frame times (the last second), and the readout built from them twice a second
